@@ -79,7 +79,12 @@ class QuantumCompute:
 
         predictions = qsvm.predict(food_matrix)
 
-        results = [food_data[i]["name"] for i, p in enumerate(predictions) if p == 1]
+        results = []
+
+        for i, p in enumerate(predictions):
+            if p == 1:
+                results.append(food_data[i]["name"])
+
         return self._percentages_of_occurence(results)
 
     def _build_header(self, food_data: list):
