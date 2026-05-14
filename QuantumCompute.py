@@ -11,6 +11,10 @@ from sklearn.svm import SVC
 from collections import Counter
 
 class TranspilingV2Sampler(BaseSamplerV2):
+    """
+    This version of qiskit-machine-learning doesn't support pass_manager. Object wraps SamplerV2 and transpiles
+    circuits before submission.
+    """
     def __init__(self, backend, pm):
         self._backend = backend
         self._pm = pm
@@ -18,6 +22,7 @@ class TranspilingV2Sampler(BaseSamplerV2):
 
     def run(self, pubs, *, shots=None):
         transpiled_pubs = []
+        # Each pub is (circuit, parameter_values, shots)
         for pub in pubs:
             circuit = pub.circuit
             params = pub.parameter_values
@@ -29,7 +34,14 @@ class TranspilingV2Sampler(BaseSamplerV2):
 
 
 class QuantumCompute:
+    """
+    Object to work with the IBM Quantum Computing API.
+    """
     def __init__(self, simulate=True):
+        """
+        Constructor.  By default, we run in simulation mode.
+        :param simulate:
+        """
         self.simulate = simulate
 
         if simulate:
@@ -43,9 +55,19 @@ class QuantumCompute:
         self.data_header = []
 
     def predict_food_reaction(self, food_data: list, symptom: str):
-        self._build_header(food_data)
-        food, symptoms = self._prepare_food_and_headache_data(food_data, symptom)
+        """
+        Main method to predict food reaction using the IBM quantum computing API.
+        :param food_data:
+        :param symptom:
+        :return:
+        """
+        # We build the data header to give meaning to the food data matrix.
+        self._build_data_header(food_data)
 
+        # food is a n x n matrix. Symptoms is a 1 x n matrix.
+        food, symptoms = self._build_food_and_symptom_matrix(food_data, symptom)
+
+        # This value needs to be 2 or the qsvm.fit will not work
         if len(set(symptoms)) < 2:
             print("Symptoms length is less than 2")
             return []
@@ -62,10 +84,11 @@ class QuantumCompute:
 
         feature_map = ZZFeatureMap(
             feature_dimension=n_features,
-            reps=2,
+            reps=1,
             entanglement='linear'
         )
 
+        # Wraps SamplerV2 and transpiles circuits before submission
         transpiling_sampler = TranspilingV2Sampler(self.backend, pm)
         fidelity = FidelityCompute(sampler=transpiling_sampler)
 
@@ -74,26 +97,32 @@ class QuantumCompute:
             fidelity=fidelity
         )
 
+        # Support Vector Classifier, quantum kernel actually gets used in a machine learning model.
+        # The model will use your quantum kernel to measure similarity between data points.
         qsvm = SVC(kernel=q_kernel.evaluate)
-        qsvm.fit(food_matrix, symptoms_matrix)
+        qsvm.fit(food_matrix, symptoms_matrix)  # This is standard ML training
 
+        # Uses the trained model to predict labels
         predictions = qsvm.predict(food_matrix)
 
         results = []
 
+        # we get the prediction results, loop through and correlate it back to the data header to add the symptom
+        # to the results list to be passed back to the calling function.
         for i, p in enumerate(predictions):
             if p == 1:
                 results.append(food_data[i]["name"])
 
+        # We return the results but add percentages to each data result to get a numerical value to it
         return self._percentages_of_occurence(results)
 
-    def _build_header(self, food_data: list):
+    def _build_data_header(self, food_data: list):
         self.data_header = []
         for entry in food_data:
             if entry["name"] not in self.data_header:
                 self.data_header.append(entry["name"])
 
-    def _prepare_food_and_headache_data(self, food_data: list, symptom: str):
+    def _build_food_and_symptom_matrix(self, food_data: list, symptom: str):
         food = []
         symptoms = []
         table_width = len(self.data_header)
