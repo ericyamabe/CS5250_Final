@@ -84,7 +84,7 @@ class QuantumCompute:
 
         feature_map = ZZFeatureMap(
             feature_dimension=n_features,
-            reps=1,
+            reps=3,
             entanglement='linear'
         )
 
